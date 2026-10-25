@@ -37,7 +37,6 @@ namespace HubitatVS
         private readonly object _cacheLock = new object();
         private bool _pendingInitialLayoutRefresh = true;
         private bool _hasRenderedContent;
-        private int _publishOnSaveInProgress;
 
         private static readonly TimeSpan _adornmentInfoCacheTtl = TimeSpan.FromSeconds(2);
         private static readonly TimeSpan _hubInfoTimeout = TimeSpan.FromSeconds(4);
@@ -115,7 +114,7 @@ namespace HubitatVS
 
             _layer.AddAdornment(AdornmentPositioningBehavior.OwnerControlled, null, null, _element, null);
 
-            _refreshCoordinator = new HubitatRefreshCoordinator(LoadAsync);
+            _refreshCoordinator = new HubitatRefreshCoordinator(LoadAsync, taskFactory: _threadHelper.JoinableTaskFactory);
 
             _element.PreviewMouseRightButtonUp += OnAdornmentRightClick;
             _textView.LayoutChanged += OnLayoutChanged;
@@ -198,12 +197,16 @@ namespace HubitatVS
                     ? KnownMonikers.Refresh
                     : e.State == HubitatPublishState.Success
                         ? KnownMonikers.StatusOKOutline
-                        : KnownMonikers.StatusErrorOutline;
+                        : e.State == HubitatPublishState.Cancelled
+                            ? KnownMonikers.StatusInformation
+                            : KnownMonikers.StatusErrorOutline;
                 var iconTooltip = isPublishing
                     ? "Publishing to Hubitat"
                     : e.State == HubitatPublishState.Success
                         ? "Published to Hubitat successfully"
-                        : "Publish to Hubitat failed";
+                        : e.State == HubitatPublishState.Cancelled
+                            ? "Publish to Hubitat cancelled"
+                            : "Publish to Hubitat failed";
 
                 // For terminal states (Success / Failed), kick off the hub-state refresh
                 // BEFORE the icon swap animation so the GET runs in parallel with the
@@ -378,17 +381,7 @@ namespace HubitatVS
                     // The publish flow will trigger a refresh once it completes;
                     // doing one here would only fetch the guaranteed-stale
                     // "differs" state and flicker the UI before the publish swap.
-                    if (Interlocked.Exchange(ref _publishOnSaveInProgress, 1) == 1)
-                        return;
-
-                    try
-                    {
-                        await HubitatPublishService.PublishFileIfNotInProgressAsync(_filePath);
-                    }
-                    finally
-                    {
-                        Interlocked.Exchange(ref _publishOnSaveInProgress, 0);
-                    }
+                    await HubitatPublishService.PublishFileIfNotInProgressAsync(_filePath);
                 }
                 else
                 {

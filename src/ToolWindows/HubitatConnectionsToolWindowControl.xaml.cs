@@ -13,6 +13,7 @@ namespace HubitatVS
         private static bool _testedThisSession;
         private bool _trackerSubscribed;
         private string _pendingHubPassword = string.Empty;
+        private HubitatHubConfig? _editingHub;
 
         public HubitatConnectionsToolWindowControl(JoinableTaskFactory joinableTaskFactory)
         {
@@ -55,6 +56,7 @@ namespace HubitatVS
             catch (Exception ex)
             {
                 await ex.LogAsync();
+                await VS.StatusBar.ShowMessageAsync($"Could not load Hubitat connections: {ex.Message}");
             }
         }
 
@@ -146,6 +148,7 @@ namespace HubitatVS
                 settings.SetHubs(hubs);
                 await settings.SaveAsync();
                 HubitatHubSettings.InvalidateCache();
+                HubitatHubPickerDialog.ClearSessionHub();
                 HubitatHubClient.InvalidateSession(hub);
                 HubitatHubClient.PruneTo(hubs);
                 await ViewModel.ReloadHubsAsync();
@@ -177,31 +180,22 @@ namespace HubitatVS
                     return;
                 }
 
+                var editedHub = new HubitatHubConfig
+                {
+                    Name = name,
+                    Host = host,
+                    Username = HubUsernameBox.Text.Trim(),
+                    Password = _pendingHubPassword
+                };
+                var originalHub = _editingHub;
                 var settings = await HubitatHubSettings.GetLiveInstanceAsync();
+                settings.SaveHub(editedHub, originalHub);
+                if (originalHub != null && !string.Equals(originalHub.Name, editedHub.Name, StringComparison.OrdinalIgnoreCase))
+                    HubitatConnectionTracker.RemoveHub(originalHub.Name);
                 var hubs = settings.GetHubs();
-                var existing = hubs.FirstOrDefault(h =>
-                    string.Equals(h.Name, name, StringComparison.OrdinalIgnoreCase));
-
-                if (existing != null)
-                {
-                    existing.Host = host;
-                    existing.Username = HubUsernameBox.Text.Trim();
-                    existing.Password = _pendingHubPassword;
-                }
-                else
-                {
-                    hubs.Add(new HubitatHubConfig
-                    {
-                        Name = name,
-                        Host = host,
-                        Username = HubUsernameBox.Text.Trim(),
-                        Password = _pendingHubPassword
-                    });
-                }
-
-                settings.SetHubs(hubs);
                 await settings.SaveAsync();
                 HubitatHubSettings.InvalidateCache();
+                HubitatHubPickerDialog.ClearSessionHub();
                 // Credentials may have changed; drop any cached login cookie so the
                 // next request re-authenticates.
                 var savedConfig = hubs.FirstOrDefault(h =>
@@ -214,6 +208,7 @@ namespace HubitatVS
                     string.Equals(h.Hub.Name, name, StringComparison.OrdinalIgnoreCase));
                 if (savedHubVm != null)
                 {
+                    HubsGrid.SelectedItem = savedHubVm;
                     await VS.StatusBar.ShowMessageAsync($"Testing connection to {savedHubVm.Hub.Name}...");
                     bool ok = await ViewModel.TestConnectionAsync(savedHubVm);
                     await VS.StatusBar.ShowMessageAsync(ok
@@ -235,16 +230,8 @@ namespace HubitatVS
         private async Task ScrubLegacyPasswordStorageAsync()
         {
             var settings = await HubitatHubSettings.GetLiveInstanceAsync();
-            if (settings.HubsJson.IndexOf("\"Password\"", StringComparison.OrdinalIgnoreCase) < 0)
-                return;
-
-            var hubs = settings.GetHubs();
-            foreach (var hub in hubs)
-                hub.Password = string.Empty;
-
-            settings.SetHubs(hubs);
-            await settings.SaveAsync();
-            HubitatHubSettings.InvalidateCache();
+            if (settings.MigrateLegacyPasswords())
+                await settings.SaveAsync();
         }
 
         private void ClearForm_Click(object sender, RoutedEventArgs e)
@@ -262,6 +249,7 @@ namespace HubitatVS
             if (hubVm == null) return;
 
             var hub = hubVm.Hub;
+            _editingHub = new HubitatHubConfig { Name = hub.Name, Host = hub.Host };
             HubNameBox.Text = hub.Name;
             HubHostBox.Text = hub.Host;
             HubUsernameBox.Text = hub.Username;
@@ -271,6 +259,7 @@ namespace HubitatVS
 
         private void ClearFormFields()
         {
+            _editingHub = null;
             HubNameBox.Text = string.Empty;
             HubHostBox.Text = string.Empty;
             HubUsernameBox.Text = string.Empty;

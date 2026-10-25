@@ -64,17 +64,32 @@ namespace HubitatVS.Tests
             };
             var candidate = CreateCandidate(HubitatCodeKind.Driver, "Test Driver", "mads");
 
-            var result = await HubitatPublishWorkflow.PublishAsync(
-                candidate,
-                "source",
-                client,
-                (_, _, _) => Task.FromResult(new HubitatPublishTargetSelection(true, null)),
-                CancellationToken.None);
+            var states = new List<HubitatPublishState>();
+            void OnStateChanged(object? sender, HubitatPublishStateEventArgs e)
+            {
+                Assert.AreEqual(candidate.FilePath, e.FilePath);
+                states.Add(e.State);
+            }
+            HubitatPublishTracker.PublishStateChanged += OnStateChanged;
+            try
+            {
+                var result = await HubitatPublishWorkflow.PublishAsync(
+                    candidate,
+                    "source",
+                    client,
+                    (_, _, _) => Task.FromResult(new HubitatPublishTargetSelection(true, null)),
+                    CancellationToken.None);
 
-            Assert.IsTrue(result.Cancelled);
-            Assert.IsNull(result.Result);
-            Assert.AreEqual(0, client.PublishCalls);
-            Assert.AreEqual(0, client.PublishToTargetCalls);
+                Assert.IsTrue(result.Cancelled);
+                Assert.IsNull(result.Result);
+                Assert.AreEqual(0, client.PublishCalls);
+                Assert.AreEqual(0, client.PublishToTargetCalls);
+                CollectionAssert.AreEqual(new[] { HubitatPublishState.Publishing, HubitatPublishState.Cancelled }, states);
+            }
+            finally
+            {
+                HubitatPublishTracker.PublishStateChanged -= OnStateChanged;
+            }
         }
 
         [TestMethod]
@@ -142,6 +157,30 @@ namespace HubitatVS.Tests
             Assert.AreEqual(0, promptCalls);
             Assert.AreEqual(1, client.PublishToTargetCalls);
             Assert.IsNull(client.LastTargetId);
+        }
+
+        [TestMethod]
+        public async Task PublishAsync_UnexpectedFailureAlwaysEndsPublishingStateAsync()
+        {
+            var client = new FakeClient
+            {
+                NamespaceMatches = new List<HubitatCodeEntry> { new() { Id = 5, Name = "Other" } }
+            };
+            var candidate = CreateCandidate(HubitatCodeKind.Driver, "Test Driver", "mads");
+            var states = new List<HubitatPublishState>();
+            void OnStateChanged(object? sender, HubitatPublishStateEventArgs e) => states.Add(e.State);
+            HubitatPublishTracker.PublishStateChanged += OnStateChanged;
+            try
+            {
+                await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => HubitatPublishWorkflow.PublishAsync(
+                    candidate, "source", client,
+                    (_, _, _) => throw new InvalidOperationException("selection failed"), CancellationToken.None));
+                CollectionAssert.AreEqual(new[] { HubitatPublishState.Publishing, HubitatPublishState.Failed }, states);
+            }
+            finally
+            {
+                HubitatPublishTracker.PublishStateChanged -= OnStateChanged;
+            }
         }
 
         private static HubitatCodeCandidate CreateCandidate(HubitatCodeKind kind, string name, string namespaceName)

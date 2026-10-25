@@ -40,11 +40,15 @@ If you have more than one connection defined, a dialog shows when you want to pu
 
 ![Hubitat connection selector](art/connection-selector.png)
 
+To rename a connection, select it in **Hubitat Connections**, edit its name, and save. The existing connection and its stored credentials move together; duplicate names are rejected. Removed connections are never reused by the remembered hub selection. Legacy password fields are migrated to Windows Credential Manager without replacing newer stored credentials.
+
 ## Editor adornment
 
 When you open a Hubitat `.groovy` file, an editor adornment appears in the bottom-right corner and shows publish status for connected hubs, so you can quickly see whether the local file is in sync with the hub version.
 
 ![Hubitat editor adornment](art/adornment.png)
+
+With **Publish on Save** enabled, saves made during a publish are coalesced into a follow-up publish using the latest file contents. Cancelling target selection stops the publishing indicator and is reported separately from failures.
 
 ## Compare with hub version
 

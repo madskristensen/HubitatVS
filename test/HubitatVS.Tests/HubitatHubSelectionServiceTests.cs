@@ -52,6 +52,47 @@ namespace HubitatVS.Tests
             Assert.AreSame(listHub, selected);
         }
 
+        [TestMethod]
+        public async Task SelectHubAsync_RemovedRememberedHubPromptsForCurrentHubAsync()
+        {
+            SetSessionHub(new HubitatHubConfig { Name = "Deleted", Host = "deleted.local" });
+            var hubs = new List<HubitatHubConfig>
+            {
+                new() { Name = "Main", Host = "main.local" },
+                new() { Name = "Backup", Host = "backup.local" }
+            };
+            var prompts = 0;
+            var selected = await HubitatHubSelectionService.SelectHubAsync(hubs, candidates =>
+            {
+                prompts++;
+                Assert.AreSame(hubs, candidates);
+                return Task.FromResult<HubitatHubConfig?>(hubs[1]);
+            });
+            Assert.AreSame(hubs[1], selected);
+            Assert.AreEqual(1, prompts);
+            Assert.IsNull(HubitatHubPickerDialog.SessionHub);
+        }
+
+        [TestMethod]
+        public async Task SelectHubAsync_RemovedRememberedHubCanBeCancelledAsync()
+        {
+            SetSessionHub(new HubitatHubConfig { Name = "Deleted", Host = "deleted.local" });
+            var selected = await HubitatHubSelectionService.SelectHubAsync(new List<HubitatHubConfig>
+            {
+                new() { Name = "Main" }, new() { Name = "Backup" }
+            }, _ => Task.FromResult<HubitatHubConfig?>(null));
+            Assert.IsNull(selected);
+            Assert.IsNull(HubitatHubPickerDialog.SessionHub);
+        }
+
+        [TestMethod]
+        public async Task SelectHubAsync_NoHubsClearsRemovedSessionHubAsync()
+        {
+            SetSessionHub(new HubitatHubConfig { Name = "Deleted" });
+            Assert.IsNull(await HubitatHubSelectionService.SelectHubAsync(new List<HubitatHubConfig>()));
+            Assert.IsNull(HubitatHubPickerDialog.SessionHub);
+        }
+
         private static void SetSessionHub(HubitatHubConfig? hub)
         {
             var field = typeof(HubitatHubPickerDialog).GetField("<SessionHub>k__BackingField", BindingFlags.NonPublic | BindingFlags.Static)!;

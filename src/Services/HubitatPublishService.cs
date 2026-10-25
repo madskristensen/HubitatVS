@@ -9,11 +9,12 @@ namespace HubitatVS
     internal static class HubitatPublishService
     {
         private static RatingPrompt _ratingPrompt = new("MadsKristensen.HubitatVS", Vsix.Name, HubitatHubSettings.Instance, 2);
-        private static readonly object PublishInProgressLock = new object();
-        private static readonly HashSet<string> PublishInProgressFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HubitatPublishQueue PublishQueue = new(PublishFileCoreAsync);
 
         /// <summary>Selects a hub (prompting if multiple) then publishes a single file.</summary>
-        public static async Task PublishFileAsync(string filePath)
+        public static Task PublishFileAsync(string filePath) => PublishQueue.PublishAsync(filePath);
+
+        private static async Task PublishFileCoreAsync(string filePath)
         {
             var pane = await HubitatOutput.GetPaneAsync();
             await ActivatePaneAsync(pane);
@@ -38,24 +39,7 @@ namespace HubitatVS
             await PublishFilesAsync(new[] { filePath }, hub);
         }
 
-        public static async Task PublishFileIfNotInProgressAsync(string filePath)
-        {
-            if (string.IsNullOrWhiteSpace(filePath))
-                return;
-
-            var normalizedPath = filePath.Trim();
-            if (!TryBeginPublish(normalizedPath))
-                return;
-
-            try
-            {
-                await PublishFileAsync(normalizedPath);
-            }
-            finally
-            {
-                EndPublish(normalizedPath);
-            }
-        }
+        public static Task PublishFileIfNotInProgressAsync(string filePath) => PublishFileAsync(filePath);
 
         public static async Task PublishFilesAsync(IList<string> filePaths, HubitatHubConfig hub)
         {
@@ -72,6 +56,7 @@ namespace HubitatVS
             var ct = CancellationToken.None;
             int successCount = 0;
             int failCount = 0;
+            int cancelledCount = 0;
 
             using IHubitatHubClient client = new HubitatHubClient(hub);
 
@@ -97,7 +82,6 @@ namespace HubitatVS
 
                 var candidate = HubitatGroovyAnalyzer.AnalyzeSource(source, filePath);
 
-                HubitatPublishTracker.NotifyPublishStarted(filePath);
                 HubitatPublishResult result;
                 try
                 {
@@ -110,6 +94,7 @@ namespace HubitatVS
 
                     if (workflowResult.Cancelled)
                     {
+                        cancelledCount++;
                         await WriteToPaneAsync(pane, $"  ⊘ {fileName}: Cancelled by user\r\n");
                         continue;
                     }
@@ -127,7 +112,6 @@ namespace HubitatVS
                     };
                 }
 
-                HubitatPublishTracker.NotifyPublishCompleted(filePath, result.Success);
                 var icon = result.Success ? "✓" : "✗";
                 var versionSuffix = result.Success && result.PublishedVersion.HasValue
                     ? $" (version {result.PublishedVersion.Value})"
@@ -141,20 +125,16 @@ namespace HubitatVS
                 if (result.Success) successCount++; else failCount++;
             }
 
-            await WriteToPaneAsync(pane, $"Done: {successCount} succeeded, {failCount} failed.\r\n\r\n");
-
-            var summary = filePaths.Count == 1
-                ? (successCount == 1 ? $"✓ Published to {hub.Name}" : $"✗ Publish to {hub.Name} failed")
-                : $"Published to {hub.Name}: {successCount}/{filePaths.Count} succeeded";
-
-            await VS.StatusBar.ShowMessageAsync(summary);
+            var batch = new HubitatPublishBatchResult(hub.Name, successCount, failCount, cancelledCount);
+            await WriteToPaneAsync(pane, $"Done: {batch.Succeeded} succeeded, {batch.Failed} failed, {batch.Cancelled} cancelled.\r\n\r\n");
+            await VS.StatusBar.ShowMessageAsync(batch.StatusMessage);
 
             if (successCount > 0)
             {
                 HubitatConnectionTracker.NotifyHubDataChanged();
             }
 
-            if (failCount == 0)
+            if (batch.ShouldRequestRating)
             {
                 _ratingPrompt.RegisterSuccessfulUsage();
             }
@@ -201,20 +181,5 @@ namespace HubitatVS
             return parts.Count == 0 ? string.Empty : string.Join("\r\n", parts);
         }
 
-        private static bool TryBeginPublish(string filePath)
-        {
-            lock (PublishInProgressLock)
-            {
-                return PublishInProgressFiles.Add(filePath);
-            }
-        }
-
-        private static void EndPublish(string filePath)
-        {
-            lock (PublishInProgressLock)
-            {
-                PublishInProgressFiles.Remove(filePath);
-            }
-        }
     }
 }

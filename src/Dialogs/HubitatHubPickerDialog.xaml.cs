@@ -11,6 +11,8 @@ namespace HubitatVS
         /// <summary>Hub remembered for the lifetime of this VS session when "Don't ask me again" is checked.</summary>
         public static HubitatHubConfig SessionHub { get; private set; }
 
+        internal static void ClearSessionHub() => SessionHub = null;
+
         public HubitatHubConfig SelectedHub { get; private set; }
 
         public HubitatHubPickerDialog(IList<HubitatHubConfig> hubs)

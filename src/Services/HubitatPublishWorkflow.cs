@@ -53,6 +53,29 @@ namespace HubitatVS
             if (selectTargetAsync is null)
                 throw new ArgumentNullException(nameof(selectTargetAsync));
 
+            HubitatPublishTracker.NotifyPublishStarted(candidate.FilePath);
+            HubitatPublishWorkflowResult? result = null;
+            try
+            {
+                result = await PublishCoreAsync(candidate, source, client, selectTargetAsync, ct);
+                return result;
+            }
+            finally
+            {
+                if (result?.Cancelled == true)
+                    HubitatPublishTracker.NotifyPublishCancelled(candidate.FilePath);
+                else
+                    HubitatPublishTracker.NotifyPublishCompleted(candidate.FilePath, result?.Result?.Success == true);
+            }
+        }
+
+        private static async Task<HubitatPublishWorkflowResult> PublishCoreAsync(
+            HubitatCodeCandidate candidate,
+            string source,
+            IHubitatHubClient client,
+            SelectPublishTargetAsync selectTargetAsync,
+            CancellationToken ct)
+        {
             int? targetId = null;
             if (!string.IsNullOrWhiteSpace(candidate.NamespaceName))
             {

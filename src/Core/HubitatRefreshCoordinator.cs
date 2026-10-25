@@ -1,4 +1,5 @@
 using System.Threading;
+using Microsoft.VisualStudio.Threading;
 
 namespace HubitatVS
 {
@@ -8,73 +9,138 @@ namespace HubitatVS
         private readonly Action<Exception> _onError;
         private readonly Lazy<ToolkitThreadHelper> _threadHelper = new(ToolkitThreadHelper.Create);
 
-        private CancellationTokenSource _cts = new CancellationTokenSource();
+        private readonly object _sync = new();
+        private readonly JoinableTaskFactory? _taskFactory;
+        private CancellationTokenSource? _cts;
+        private JoinableTask? _refreshTask;
+        private System.Threading.Tasks.TaskCompletionSource<bool> _idle = CreateCompletion();
         private int _version;
-        private int _refreshInProgress;
-        private int _refreshQueued;
-        private int _disposed;
+        private bool _running;
+        private bool _queued;
+        private bool _disposed;
 
-        public HubitatRefreshCoordinator(Func<int, CancellationToken, Task> worker, Action<Exception>? onError = null)
+        public HubitatRefreshCoordinator(
+            Func<int, CancellationToken, Task> worker,
+            Action<Exception>? onError = null,
+            JoinableTaskFactory? taskFactory = null)
         {
             _worker = worker ?? throw new ArgumentNullException(nameof(worker));
             _onError = onError ?? (ex => ex.Log());
+            _taskFactory = taskFactory;
+            _idle.SetResult(true);
+        }
+
+        private static System.Threading.Tasks.TaskCompletionSource<bool> CreateCompletion()
+            => new(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
+
+        internal Task WhenIdleAsync()
+        {
+            lock (_sync)
+                return _idle.Task;
         }
 
         public int CurrentVersion => Volatile.Read(ref _version);
 
         public void RequestRefresh(bool cancelRunning = true)
         {
-            if (Volatile.Read(ref _disposed) == 1)
-                return;
-
-            if (!cancelRunning && Volatile.Read(ref _refreshInProgress) == 1)
+            lock (_sync)
             {
-                Interlocked.Exchange(ref _refreshQueued, 1);
-                return;
+                if (_disposed)
+                    return;
+
+                if (_running)
+                {
+                    _queued = true;
+                    if (cancelRunning)
+                    {
+                        Interlocked.Increment(ref _version);
+                        _cts?.Cancel();
+                    }
+                    return;
+                }
+
+                var factory = _taskFactory ?? _threadHelper.Value.JoinableTaskFactory;
+                _running = true;
+                Interlocked.Increment(ref _version);
+                _idle = CreateCompletion();
+                _refreshTask = factory.RunAsync(RunAsync);
+                _refreshTask.Task.Forget();
             }
-
-            var newVersion = Interlocked.Increment(ref _version);
-            var newCts = new CancellationTokenSource();
-            var old = Interlocked.Exchange(ref _cts, newCts);
-            old.Cancel();
-            old.Dispose();
-
-            Interlocked.Exchange(ref _refreshInProgress, 1);
-            _threadHelper.Value.JoinableTaskFactory.RunAsync(() => RunAsync(newVersion, newCts.Token)).FileAndForget("HubitatVS/Refresh");
         }
 
         public void Dispose()
         {
-            if (Interlocked.Exchange(ref _disposed, 1) == 1)
-                return;
+            JoinableTask? refreshTask;
+            lock (_sync)
+            {
+                if (_disposed)
+                    return;
 
-            var cts = Interlocked.Exchange(ref _cts, new CancellationTokenSource());
-            cts.Cancel();
-            cts.Dispose();
+                _disposed = true;
+                _queued = false;
+                Interlocked.Increment(ref _version);
+                _cts?.Cancel();
+                refreshTask = _refreshTask;
+            }
+
+            refreshTask?.Join();
             if (_threadHelper.IsValueCreated)
                 _threadHelper.Value.Dispose();
         }
 
-        private async Task RunAsync(int refreshVersion, CancellationToken ct)
+        private async Task RunAsync()
         {
-            try
+            while (true)
             {
-                await _worker(refreshVersion, ct);
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                _onError(ex);
-            }
-            finally
-            {
-                Interlocked.Exchange(ref _refreshInProgress, 0);
-                if (Interlocked.Exchange(ref _refreshQueued, 0) == 1 && Volatile.Read(ref _disposed) == 0)
+                int refreshVersion;
+                CancellationTokenSource cts;
+                lock (_sync)
                 {
-                    RequestRefresh(cancelRunning: false);
+                    if (_disposed)
+                    {
+                        _running = false;
+                        _idle.TrySetResult(true);
+                        return;
+                    }
+
+                    _queued = false;
+                    refreshVersion = _version;
+                    cts = _cts = new CancellationTokenSource();
                 }
+
+                var runAgain = false;
+                try
+                {
+                    await _worker(refreshVersion, cts.Token);
+                }
+                catch (OperationCanceledException) when (cts.IsCancellationRequested)
+                {
+                }
+                catch (Exception ex)
+                {
+                    _onError(ex);
+                }
+                finally
+                {
+                    lock (_sync)
+                    {
+                        _cts = null;
+                        cts.Dispose();
+                        runAgain = !_disposed && _queued;
+                        if (!runAgain)
+                        {
+                            _running = false;
+                            _idle.TrySetResult(true);
+                        }
+                        else if (_version == refreshVersion)
+                        {
+                            Interlocked.Increment(ref _version);
+                        }
+                    }
+                }
+
+                if (!runAgain)
+                    return;
             }
         }
     }

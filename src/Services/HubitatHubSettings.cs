@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 
 namespace HubitatVS
 {
@@ -11,6 +12,24 @@ namespace HubitatVS
         private static List<HubitatHubConfig>? CachedHubs;
         private static DateTimeOffset CachedAt;
         private static readonly TimeSpan CacheTtl = TimeSpan.FromSeconds(2);
+        private readonly Func<HubitatHubConfig, string> _readPassword;
+        private readonly Action<HubitatHubConfig, string> _savePassword;
+        private readonly Action<HubitatHubConfig> _deletePassword;
+
+        public HubitatHubSettings()
+            : this(HubitatCredentialStore.ReadPassword, HubitatCredentialStore.SavePassword, HubitatCredentialStore.DeletePassword)
+        {
+        }
+
+        internal HubitatHubSettings(
+            Func<HubitatHubConfig, string> readPassword,
+            Action<HubitatHubConfig, string> savePassword,
+            Action<HubitatHubConfig> deletePassword)
+        {
+            _readPassword = readPassword ?? throw new ArgumentNullException(nameof(readPassword));
+            _savePassword = savePassword ?? throw new ArgumentNullException(nameof(savePassword));
+            _deletePassword = deletePassword ?? throw new ArgumentNullException(nameof(deletePassword));
+        }
 
         [Browsable(false)]
         public string HubsJson { get; set; } = "[]";
@@ -29,7 +48,7 @@ namespace HubitatVS
                     ?? new List<HubitatHubConfig>();
 
                 foreach (var hub in hubs)
-                    hub.Password = HubitatCredentialStore.ReadPassword(hub);
+                    hub.Password = _readPassword(hub);
 
                 return hubs;
             }
@@ -44,22 +63,71 @@ namespace HubitatVS
         {
             var previousHubs = GetStoredHubsFromJson();
 
-            foreach (var previousHub in previousHubs)
-            {
-                if (!hubs.Any(current => IsSameHub(previousHub, current)))
-                    HubitatCredentialStore.DeletePassword(previousHub);
-            }
-
             foreach (var hub in hubs)
             {
                 if (string.IsNullOrWhiteSpace(hub.Password))
-                    HubitatCredentialStore.DeletePassword(hub);
+                    _deletePassword(hub);
                 else
-                    HubitatCredentialStore.SavePassword(hub, hub.Password);
+                    _savePassword(hub, hub.Password);
+            }
+
+            foreach (var previousHub in previousHubs)
+            {
+                if (!hubs.Any(current => IsSameHub(previousHub, current)))
+                    _deletePassword(previousHub);
             }
 
             HubsJson = JsonConvert.SerializeObject(hubs);
             InvalidateCache();
+        }
+
+        internal bool MigrateLegacyPasswords()
+        {
+            var entries = JArray.Parse(HubsJson);
+            var legacyProperties = entries.OfType<JObject>()
+                .SelectMany(entry => entry.Properties())
+                .Where(property => string.Equals(property.Name, "Password", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+            if (legacyProperties.Count == 0)
+                return false;
+
+            foreach (var property in legacyProperties)
+            {
+                var hub = property.Parent!.ToObject<HubitatHubConfig>()
+                    ?? throw new JsonSerializationException("Invalid hub configuration.");
+                var storedPassword = _readPassword(hub);
+                var legacyPassword = property.Value.Type == JTokenType.Null ? null : property.Value.Value<string>();
+                if (string.IsNullOrEmpty(storedPassword) && !string.IsNullOrEmpty(legacyPassword))
+                    _savePassword(hub, legacyPassword);
+            }
+
+            foreach (var property in legacyProperties)
+                property.Remove();
+
+            HubsJson = entries.ToString(Formatting.None);
+            InvalidateCache();
+            return true;
+        }
+
+        internal void SaveHub(HubitatHubConfig editedHub, HubitatHubConfig? originalHub)
+        {
+            var hubs = JsonConvert.DeserializeObject<List<HubitatHubConfig>>(HubsJson)
+                ?? new List<HubitatHubConfig>();
+            foreach (var hub in hubs)
+                hub.Password = _readPassword(hub);
+
+            var existing = originalHub == null ? null : hubs.FirstOrDefault(h => IsSameHub(h, originalHub));
+            if (originalHub != null && existing == null)
+                throw new InvalidOperationException("The selected hub was changed or removed. Select it again before saving.");
+            if (hubs.Any(h => !ReferenceEquals(h, existing) && string.Equals(h.Name, editedHub.Name, StringComparison.OrdinalIgnoreCase)))
+                throw new InvalidOperationException($"A hub named '{editedHub.Name}' already exists. Select it to edit its connection.");
+
+            if (existing == null)
+                hubs.Add(editedHub);
+            else
+                hubs[hubs.IndexOf(existing)] = editedHub;
+
+            SetHubs(hubs);
         }
 
         public static async System.Threading.Tasks.Task<List<HubitatHubConfig>> GetHubsCachedAsync(bool forceRefresh = false)
