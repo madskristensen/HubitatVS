@@ -31,7 +31,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task RunAsync_CallsErrorHandler_ForNonCancellationExceptions()
+        public async Task RunAsync_CallsErrorHandler_ForNonCancellationExceptionsAsync()
         {
             var errorCount = 0;
             using var coordinator = new HubitatRefreshCoordinator(
@@ -44,7 +44,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task RunAsync_IgnoresOperationCanceledException()
+        public async Task RunAsync_IgnoresOperationCanceledExceptionAsync()
         {
             var errorCount = 0;
             using var coordinator = new HubitatRefreshCoordinator(

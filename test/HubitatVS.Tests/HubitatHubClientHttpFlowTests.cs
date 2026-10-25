@@ -14,7 +14,7 @@ namespace HubitatVS.Tests
     public class HubitatHubClientHttpFlowTests
     {
         [TestMethod]
-        public async Task GetNamespaceMatchesAsync_FiltersByNamespace()
+        public async Task GetNamespaceMatchesAsync_FiltersByNamespaceAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("[{\"id\":1,\"name\":\"A\",\"namespace\":\"mads\"},{\"id\":2,\"name\":\"B\",\"namespace\":\"other\"}]");
@@ -28,7 +28,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_UpdatesExistingDriver()
+        public async Task PublishAsync_UpdatesExistingDriverAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("[{\"id\":5,\"name\":\"Test Driver\",\"namespace\":\"mads\"}]");
@@ -45,7 +45,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_CreatesNewDriver_WhenNoExistingMatch()
+        public async Task PublishAsync_CreatesNewDriver_WhenNoExistingMatchAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("[]");
@@ -70,7 +70,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishToTargetAsync_ForApp_UsesSaveOrUpdateJson()
+        public async Task PublishToTargetAsync_ForApp_UsesSaveOrUpdateJsonAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("{\"id\":10,\"name\":\"Test App\",\"version\":7,\"source\":\"old\"}");
@@ -86,7 +86,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishToTargetAsync_ForLargeDriverSource_UsesUrlEncodedRequestWithoutUriLengthFailure()
+        public async Task PublishToTargetAsync_ForLargeDriverSource_UsesUrlEncodedRequestWithoutUriLengthFailureAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("{\"id\":10,\"name\":\"Test Driver\",\"version\":7,\"source\":\"old\"}");
@@ -108,7 +108,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task GetAdornmentInfoAsync_ReturnsFoundAndInSync()
+        public async Task GetAdornmentInfoAsync_ReturnsFoundAndInSyncAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("[{\"id\":9,\"name\":\"Test Driver\",\"namespace\":\"mads\",\"lastModified\":\"2026-05-20T10:00:00Z\",\"usedBy\":[{\"id\":1,\"name\":\"Device 1\"}]}]");
@@ -125,7 +125,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task GetNamespaceMatchesAsync_ReturnsEmpty_WhenEndpointFails()
+        public async Task GetNamespaceMatchesAsync_ReturnsEmpty_WhenEndpointFailsAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("{}", HttpStatusCode.InternalServerError);
@@ -137,7 +137,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task DownloadCodeSourceAsync_ReturnsNull_WhenEndpointFails()
+        public async Task DownloadCodeSourceAsync_ReturnsNull_WhenEndpointFailsAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("{\"error\":\"missing\"}", HttpStatusCode.NotFound);
@@ -149,7 +149,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task TestConnectionAsync_ReturnsFalse_WhenHubIdMissing()
+        public async Task TestConnectionAsync_ReturnsFalse_WhenHubIdMissingAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("{\"status\":\"ok\"}");
@@ -161,7 +161,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_ReturnsFailure_ForUnknownKindWithoutHttpCalls()
+        public async Task PublishAsync_ReturnsFailure_ForUnknownKindWithoutHttpCallsAsync()
         {
             var handler = new QueueMessageHandler();
             using var client = CreateClient(handler);
@@ -174,7 +174,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task GetNamespaceMatchesAsync_Throws_OnMalformedJson()
+        public async Task GetNamespaceMatchesAsync_Throws_OnMalformedJsonAsync()
         {
             var handler = new QueueMessageHandler();
             handler.EnqueueJson("{not-json");

@@ -15,7 +15,7 @@ namespace HubitatVS
         /// <summary>Selects a hub (prompting if multiple) then publishes a single file.</summary>
         public static async Task PublishFileAsync(string filePath)
         {
-            IVsOutputWindowPane pane = await HubitatOutput.GetPaneAsync();
+            var pane = await HubitatOutput.GetPaneAsync();
             await ActivatePaneAsync(pane);
 
             await VS.StatusBar.ShowMessageAsync("Publishing to Hubitat…");
@@ -182,10 +182,10 @@ namespace HubitatVS
             pane?.Activate();
         }
 
-        private static Task WriteToPaneAsync(IVsOutputWindowPane? pane, string message)
+        private static async Task WriteToPaneAsync(IVsOutputWindowPane? pane, string message)
         {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             pane?.OutputStringThreadSafe(message);
-            return Task.CompletedTask;
         }
 
         private static string BuildExceptionDetails(Exception ex)

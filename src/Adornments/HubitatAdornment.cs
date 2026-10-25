@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Microsoft.VisualStudio.Threading;
 using System.Linq;
 using System.Threading;
 using System.Windows;
@@ -16,6 +17,7 @@ namespace HubitatVS
 {
     internal sealed class HubitatAdornment
     {
+        private readonly ToolkitThreadHelper _threadHelper = ToolkitThreadHelper.Create();
         private readonly IWpfTextView _textView;
         private readonly string _filePath;
         private readonly IAdornmentLayer _layer;
@@ -167,6 +169,7 @@ namespace HubitatVS
             }
 
             _refreshCoordinator.Dispose();
+            _threadHelper.Dispose();
         }
 
         private void OnHubsChanged(object sender, EventArgs e) => TriggerRefresh(cancelRunning: false);
@@ -176,7 +179,7 @@ namespace HubitatVS
             if (!string.Equals(e.FilePath, _filePath, StringComparison.OrdinalIgnoreCase))
                 return;
 
-            _ = ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+            _threadHelper.JoinableTaskFactory.RunAsync(async () =>
             {
                 await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
                 if (_textView.IsClosed) return;
@@ -225,7 +228,7 @@ namespace HubitatVS
                 catch (OperationCanceledException) { return; }
 
                 await SwapLogoIconAsync(RuntimeMonikers.HubitatLogoMoniker, null, cts.Token);
-            });
+            }).FileAndForget("HubitatVS/Adornment/PublishStateChanged");
         }
 
         private void StartIconSpinner()
@@ -328,7 +331,7 @@ namespace HubitatVS
 
         private void OnHubitatLogoMonikerUpdated(Microsoft.VisualStudio.Imaging.Interop.ImageMoniker logoMoniker)
         {
-            _ = ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+            _threadHelper.JoinableTaskFactory.RunAsync(async () =>
             {
                 await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
                 if (_textView.IsClosed)
@@ -341,7 +344,7 @@ namespace HubitatVS
                 _logoIcon.Moniker = logoMoniker;
                 _logoIcon.Visibility = Visibility.Visible;
                 SetIconToolTipIfNeeded(logoMoniker, null);
-            });
+            }).FileAndForget("HubitatVS/Adornment/LogoUpdated");
         }
 
         private void SetIconToolTipIfNeeded(Microsoft.VisualStudio.Imaging.Interop.ImageMoniker moniker, string? iconToolTip)
@@ -362,7 +365,7 @@ namespace HubitatVS
             if ((e.FileActionType & FileActionTypes.ContentSavedToDisk) == 0)
                 return;
 
-            _ = ThreadHelper.JoinableTaskFactory.RunAsync(HandleSaveAsync);
+            _threadHelper.JoinableTaskFactory.RunAsync(HandleSaveAsync).FileAndForget("HubitatVS/Adornment/Save");
         }
 
         private async Task HandleSaveAsync()
@@ -513,15 +516,16 @@ namespace HubitatVS
 
                 var hasContent = Render(results, connectedHubs.Count > 1);
                 _hasRenderedContent = hasContent;
-                _element.Dispatcher.BeginInvoke(new Action(() =>
+                await ThreadHelper.JoinableTaskFactory.WithPriority(_element.Dispatcher, DispatcherPriority.Loaded).RunAsync(async () =>
                 {
+                    await Task.Yield();
                     if (_textView.IsClosed || refreshVersion != _refreshCoordinator.CurrentVersion)
                         return;
 
                     _element.Visibility = hasContent && UpdatePosition()
                         ? Visibility.Visible
                         : Visibility.Hidden;
-                }), DispatcherPriority.Loaded);
+                });
             }
             catch (OperationCanceledException) { }
             catch (Exception ex)

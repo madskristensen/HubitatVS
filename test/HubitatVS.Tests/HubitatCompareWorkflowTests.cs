@@ -10,7 +10,7 @@ namespace HubitatVS.Tests
     public class HubitatCompareWorkflowTests
     {
         [TestMethod]
-        public async Task ResolveAsync_ReturnsNotFound_WhenNoMatchExists()
+        public async Task ResolveAsync_ReturnsNotFound_WhenNoMatchExistsAsync()
         {
             var client = new FakeClient
             {
@@ -27,7 +27,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task ResolveAsync_ReturnsDownloadFailed_WhenMatchFoundButNoSource()
+        public async Task ResolveAsync_ReturnsDownloadFailed_WhenMatchFoundButNoSourceAsync()
         {
             var client = new FakeClient
             {
@@ -47,7 +47,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task ResolveAsync_ReturnsSuccess_WhenMatchAndSourceExist()
+        public async Task ResolveAsync_ReturnsSuccess_WhenMatchAndSourceExistAsync()
         {
             var client = new FakeClient
             {
@@ -67,7 +67,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task ResolveAsync_ThrowsForNullArguments()
+        public async Task ResolveAsync_ThrowsForNullArgumentsAsync()
         {
             var client = new FakeClient();
             var candidate = CreateCandidate();
@@ -80,7 +80,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task ResolveAsync_TreatsEmptyDownloadAsFailure()
+        public async Task ResolveAsync_TreatsEmptyDownloadAsFailureAsync()
         {
             var client = new FakeClient
             {

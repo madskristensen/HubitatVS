@@ -11,7 +11,7 @@ namespace HubitatVS.Tests
     public class HubitatOpenFolderTests
     {
         [TestMethod]
-        public async Task FileContextProvider_OnlyReturnsContextForGroovyFiles()
+        public async Task FileContextProvider_OnlyReturnsContextForGroovyFilesAsync()
         {
             var provider = new HubitatFileContextProvider();
 
@@ -23,7 +23,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task FileContextActionProvider_ReturnsPublishAndCompareActions()
+        public async Task FileContextActionProvider_ReturnsPublishAndCompareActionsAsync()
         {
             var provider = new HubitatFileContextActionProvider();
             var context = new FileContext(

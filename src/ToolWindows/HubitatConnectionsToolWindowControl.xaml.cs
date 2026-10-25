@@ -1,4 +1,5 @@
 using Microsoft.VisualStudio.Shell;
+using Microsoft.VisualStudio.Threading;
 using System;
 using System.Linq;
 using System.Windows;
@@ -8,37 +9,17 @@ namespace HubitatVS
 {
     public partial class HubitatConnectionsToolWindowControl : UserControl
     {
+        private readonly JoinableTaskFactory _joinableTaskFactory;
         private static bool _testedThisSession;
         private bool _trackerSubscribed;
         private string _pendingHubPassword = string.Empty;
 
-        public HubitatConnectionsToolWindowControl()
+        public HubitatConnectionsToolWindowControl(JoinableTaskFactory joinableTaskFactory)
         {
+            _joinableTaskFactory = joinableTaskFactory ?? throw new ArgumentNullException(nameof(joinableTaskFactory));
             InitializeComponent();
             DataContext = new HubitatConnectionsViewModel();
-            Loaded += async (s, e) =>
-            {
-                try
-                {
-                    if (!_trackerSubscribed)
-                    {
-                        HubitatConnectionTracker.HubStateChanged += OnTrackerChanged;
-                        _trackerSubscribed = true;
-                    }
-
-                    await ScrubLegacyPasswordStorageAsync();
-                    await ViewModel.ReloadHubsAsync();
-                    if (!_testedThisSession)
-                    {
-                        _testedThisSession = true;
-                        await ViewModel.TestAllConnectionsAsync();
-                    }
-                }
-                catch (Exception ex)
-                {
-                    await ex.LogAsync();
-                }
-            };
+            Loaded += OnLoaded;
             Unloaded += (s, e) =>
             {
                 if (_trackerSubscribed)
@@ -49,32 +30,65 @@ namespace HubitatVS
             };
         }
 
+        private void OnLoaded(object sender, RoutedEventArgs e)
+            => _joinableTaskFactory.RunAsync(OnLoadedAsync).FileAndForget("HubitatVS/Connections/Load");
+
+        private async Task OnLoadedAsync()
+        {
+            try
+            {
+                await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                if (!_trackerSubscribed)
+                {
+                    HubitatConnectionTracker.HubStateChanged += OnTrackerChanged;
+                    _trackerSubscribed = true;
+                }
+
+                await ScrubLegacyPasswordStorageAsync();
+                await ViewModel.ReloadHubsAsync();
+                if (!_testedThisSession)
+                {
+                    _testedThisSession = true;
+                    await ViewModel.TestAllConnectionsAsync();
+                }
+            }
+            catch (Exception ex)
+            {
+                await ex.LogAsync();
+            }
+        }
+
         private HubitatConnectionsViewModel ViewModel => (HubitatConnectionsViewModel)DataContext;
 
         private void OnTrackerChanged(object sender, HubitatHubStateChangedEventArgs e)
         {
-            _ = ThreadHelper.JoinableTaskFactory.RunAsync(async () =>
+            _joinableTaskFactory.RunAsync(async () =>
             {
                 try
                 {
-                    if (e?.IsGlobal != false)
+                    await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
+                    if (e?.HubName is string hubName && !e.IsGlobal)
                     {
-                        await ViewModel.ApplyTrackerStatusesAsync();
+                        await ViewModel.ApplyTrackerStatusForHubAsync(hubName);
                     }
                     else
                     {
-                        await ViewModel.ApplyTrackerStatusForHubAsync(e.HubName);
+                        await ViewModel.ApplyTrackerStatusesAsync();
                     }
                 }
                 catch (Exception ex)
                 {
                     ex.Log();
                 }
-            });
+            }).FileAndForget("HubitatVS/Connections/TrackerChanged");
         }
 
-        private async void TestConnection_Click(object sender, RoutedEventArgs e)
+        private void TestConnection_Click(object sender, RoutedEventArgs e)
+            => _joinableTaskFactory.RunAsync(TestConnectionAsync).FileAndForget("HubitatVS/Connections/TestConnection");
+
+        private async Task TestConnectionAsync()
         {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             var hubVm = HubsGrid.SelectedItem as HubitatHubViewModel;
             if (hubVm == null)
             {
@@ -108,8 +122,12 @@ namespace HubitatVS
             HubNameBox.Focus();
         }
 
-        private async void DeleteHub_Click(object sender, RoutedEventArgs e)
+        private void DeleteHub_Click(object sender, RoutedEventArgs e)
+            => _joinableTaskFactory.RunAsync(DeleteHubAsync).FileAndForget("HubitatVS/Connections/DeleteHub");
+
+        private async Task DeleteHubAsync()
         {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             try
             {
                 var hubVm = HubsGrid.SelectedItem as HubitatHubViewModel;
@@ -142,8 +160,12 @@ namespace HubitatVS
             }
         }
 
-        private async void SaveHub_Click(object sender, RoutedEventArgs e)
+        private void SaveHub_Click(object sender, RoutedEventArgs e)
+            => _joinableTaskFactory.RunAsync(SaveHubAsync).FileAndForget("HubitatVS/Connections/SaveHub");
+
+        private async Task SaveHubAsync()
         {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             try
             {
                 var name = HubNameBox.Text.Trim();

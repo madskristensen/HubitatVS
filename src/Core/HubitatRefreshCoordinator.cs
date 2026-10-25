@@ -6,6 +6,7 @@ namespace HubitatVS
     {
         private readonly Func<int, CancellationToken, Task> _worker;
         private readonly Action<Exception> _onError;
+        private readonly Lazy<ToolkitThreadHelper> _threadHelper = new(ToolkitThreadHelper.Create);
 
         private CancellationTokenSource _cts = new CancellationTokenSource();
         private int _version;
@@ -39,7 +40,7 @@ namespace HubitatVS
             old.Dispose();
 
             Interlocked.Exchange(ref _refreshInProgress, 1);
-            _ = ThreadHelper.JoinableTaskFactory.RunAsync(() => RunAsync(newVersion, newCts.Token));
+            _threadHelper.Value.JoinableTaskFactory.RunAsync(() => RunAsync(newVersion, newCts.Token)).FileAndForget("HubitatVS/Refresh");
         }
 
         public void Dispose()
@@ -50,6 +51,8 @@ namespace HubitatVS
             var cts = Interlocked.Exchange(ref _cts, new CancellationTokenSource());
             cts.Cancel();
             cts.Dispose();
+            if (_threadHelper.IsValueCreated)
+                _threadHelper.Value.Dispose();
         }
 
         private async Task RunAsync(int refreshVersion, CancellationToken ct)

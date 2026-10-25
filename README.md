@@ -54,6 +54,17 @@ Right-click a Hubitat `.groovy` file in Solution Explorer and select **Compare w
 
 The driver or app must have been published to the hub at least once before comparing.
 
+## Building and testing
+
+Use a Visual Studio Developer PowerShell on Windows with the .NET Framework 4.8 targeting pack and the .NET 9 SDK installed:
+
+```powershell
+msbuild HubitatVS.slnx /restore /m /p:Configuration=Release /p:DeployExtension=False
+dotnet test test\HubitatVS.Tests\HubitatVS.Tests.csproj --configuration Release --no-build --no-restore --settings test\HubitatVS.Tests\CodeCoverage.runsettings --results-directory TestResults --logger "trx;LogFileName=test-results.trx" --collect "Code Coverage;Format=Cobertura"
+```
+
+CI publishes test results and Cobertura coverage artifacts, and requires at least 39% line and branch coverage. Nullable annotations are supported, but nullable analysis warnings are disabled in both projects.
+
 ## Support
 
 For bug reports and feature requests, visit the [GitHub repository][repo].

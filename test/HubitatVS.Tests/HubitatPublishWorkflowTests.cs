@@ -10,7 +10,7 @@ namespace HubitatVS.Tests
     public class HubitatPublishWorkflowTests
     {
         [TestMethod]
-        public async Task PublishAsync_WithoutNamespace_UsesPublishAsyncPath()
+        public async Task PublishAsync_WithoutNamespace_UsesPublishAsyncPathAsync()
         {
             var client = new FakeClient();
             var candidate = CreateCandidate(HubitatCodeKind.Driver, "Test Driver", namespaceName: "");
@@ -29,7 +29,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_WithExactNamespaceMatch_UsesMatchedId()
+        public async Task PublishAsync_WithExactNamespaceMatch_UsesMatchedIdAsync()
         {
             var client = new FakeClient
             {
@@ -53,7 +53,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_WithNamespaceMatchesAndCancel_ReturnsCancelled()
+        public async Task PublishAsync_WithNamespaceMatchesAndCancel_ReturnsCancelledAsync()
         {
             var client = new FakeClient
             {
@@ -78,7 +78,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_WithNamespaceMatchesAndCreateNew_UsesPublishToTargetWithNullId()
+        public async Task PublishAsync_WithNamespaceMatchesAndCreateNew_UsesPublishToTargetWithNullIdAsync()
         {
             var client = new FakeClient
             {
@@ -102,7 +102,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_ThrowsForNullArguments()
+        public async Task PublishAsync_ThrowsForNullArgumentsAsync()
         {
             var client = new FakeClient();
             var candidate = CreateCandidate(HubitatCodeKind.Driver, "Test Driver", "mads");
@@ -118,7 +118,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task PublishAsync_WithNamespaceAndNoMatches_UsesPublishToTargetWithoutPrompt()
+        public async Task PublishAsync_WithNamespaceAndNoMatches_UsesPublishToTargetWithoutPromptAsync()
         {
             var client = new FakeClient
             {

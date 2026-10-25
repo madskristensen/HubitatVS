@@ -148,10 +148,10 @@ namespace HubitatVS
             await VS.StatusBar.ShowMessageAsync($"Replaced with hub version from {hub.Name}");
         }
 
-        private static Task WriteToPaneAsync(IVsOutputWindowPane? pane, string message)
+        private static async Task WriteToPaneAsync(IVsOutputWindowPane? pane, string message)
         {
+            await ThreadHelper.JoinableTaskFactory.SwitchToMainThreadAsync();
             pane?.OutputStringThreadSafe(message);
-            return Task.CompletedTask;
         }
     }
 }

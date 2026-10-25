@@ -21,14 +21,14 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task SelectHubAsync_NoHubs_ReturnsNull()
+        public async Task SelectHubAsync_NoHubs_ReturnsNullAsync()
         {
             var selected = await HubitatHubSelectionService.SelectHubAsync(new List<HubitatHubConfig>());
             Assert.IsNull(selected);
         }
 
         [TestMethod]
-        public async Task SelectHubAsync_SingleHub_ReturnsThatHub()
+        public async Task SelectHubAsync_SingleHub_ReturnsThatHubAsync()
         {
             var hub = new HubitatHubConfig { Name = "Main", Host = "hub.local" };
             var selected = await HubitatHubSelectionService.SelectHubAsync(new List<HubitatHubConfig> { hub });
@@ -37,7 +37,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task SelectHubAsync_WithSessionHubNameMatch_ReturnsListInstance()
+        public async Task SelectHubAsync_WithSessionHubNameMatch_ReturnsListInstanceAsync()
         {
             var sessionHub = new HubitatHubConfig { Name = "Main", Host = "stale.local" };
             SetSessionHub(sessionHub);

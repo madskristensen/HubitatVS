@@ -72,14 +72,14 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task EnsureConnectionsTestedAsync_WithEmptyInput_DoesNothing()
+        public async Task EnsureConnectionsTestedAsync_WithEmptyInput_DoesNothingAsync()
         {
             await HubitatConnectionTracker.EnsureConnectionsTestedAsync(Array.Empty<HubitatHubConfig>());
             Assert.IsNull(HubitatConnectionTracker.GetConnected("Any"));
         }
 
         [TestMethod]
-        public async Task EnsureConnectionsTestedAsync_RemovesStaleStatuses()
+        public async Task EnsureConnectionsTestedAsync_RemovesStaleStatusesAsync()
         {
             HubitatConnectionTracker.SetConnected("OldHub", true);
 
@@ -112,7 +112,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task ParallelSetConnectedAndRemoveHub_DoesNotLeaveInconsistentState()
+        public async Task ParallelSetConnectedAndRemoveHub_DoesNotLeaveInconsistentStateAsync()
         {
             var hubName = "ConcurrentHub";
 
@@ -128,7 +128,7 @@ namespace HubitatVS.Tests
         }
 
         [TestMethod]
-        public async Task ParallelNotifyConfigChangedAndSetConnected_ResetsAndAcceptsNewState()
+        public async Task ParallelNotifyConfigChangedAndSetConnected_ResetsAndAcceptsNewStateAsync()
         {
             var resetTasks = Enumerable.Range(0, 40)
                 .Select(_ => Task.Run(() => HubitatConnectionTracker.NotifyConfigChanged()));
