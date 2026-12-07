@@ -14,6 +14,8 @@ or get the [CI build][vsixgallery].
 
 **Hubitat Publish Tools** is a Visual Studio extension that streamlines the development and publishing of Groovy-based drivers, apps, and libraries for the Hubitat Elevation platform. Manage hub connections, classify Groovy source files, and publish drivers, apps, or libraries directly from Visual Studio.
 
+There's a short write-up of the extension on [Home Automation Cookbook](https://www.homeautomationcookbook.com/articles/hubitat-publish-tools.html).
+
 ![Hubitat tool window](art/tool-window.png)
 
 ## ✨ Features
